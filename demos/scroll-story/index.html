@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The two-loop structure — a scroll-driven explainer</title>
+
+<!-- Everything local: no CDN, no npm, opens from file://.
+     Order matters: core, then plugins, then registerPlugin(), then animate. -->
+<script src="../../vendor/gsap/gsap.min.js"></script>
+<script src="../../vendor/gsap/ScrollTrigger.min.js"></script>
+<script src="../../vendor/gsap/SplitText.min.js"></script>
+<script src="../../vendor/gsap/DrawSVGPlugin.min.js"></script>
+<script src="../../vendor/gsap/MotionPathPlugin.min.js"></script>
+<link rel="stylesheet" href="../../vendor/lenis/lenis.css">
+<script src="../../vendor/lenis/lenis.min.js"></script>
+
+<style>
+  :root{
+    --canvas:#0b0f14; --ink:#eef2f7; --muted:#93a1b5; --line:rgb(255 255 255 / .10);
+    --accent:#e8a33d; --ref:#5fd3c4; --err:#ff4d4d;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  *{ box-sizing:border-box; margin:0; padding:0 }
+  html{ scroll-behavior:auto }
+  body{ background:var(--canvas); color:var(--ink); overflow-x:hidden;
+    font:400 15px/1.65 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif }
+  .bloom{ position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(50% 40% at 84% 6%, rgba(232,163,61,.12), transparent 70%),
+      radial-gradient(45% 45% at 6% 96%, rgba(95,211,196,.09), transparent 70%) }
+  main{ position:relative; z-index:1 }
+
+  /* scroll progress: transform only, never width */
+  .progress{ position:fixed; top:0; left:0; height:2px; width:100%; background:var(--accent);
+    transform-origin:0 50%; transform:scaleX(0); z-index:5 }
+
+  section{ max-width:1000px; margin:0 auto; padding:12vh 28px }
+  .wrap{ max-width:62ch }
+  h1{ font-size:clamp(30px,5.2vw,54px); line-height:1.1; letter-spacing:-.02em; font-weight:600 }
+  h2{ font-size:13px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:500 }
+  p{ color:var(--muted); margin-top:14px }
+  p strong{ color:var(--ink); font-weight:600 }
+  .rule{ height:1px; background:var(--line); margin:26px 0 }
+  code{ font-family:var(--mono); font-size:.92em; color:#cfd8e6 }
+  .hint{ font-size:12px; letter-spacing:.1em; text-transform:uppercase; color:#6f7d90; margin-top:22px }
+
+  figure{ margin:0; max-width:760px }
+  svg{ display:block; width:100%; height:auto; overflow:visible }
+  .wire{ fill:none; stroke:#7f8b9e; stroke-width:2; stroke-linecap:round }
+  .wire.accent{ stroke:var(--accent) }
+  .box{ fill:none; stroke:#a9b6c8; stroke-width:2 }
+  .head{ fill:#a9b6c8 }
+  text{ fill:var(--muted); font-family:var(--mono); font-size:15px }
+  text.k{ fill:var(--ink) }
+  .pathref{ fill:none; stroke:var(--ref); stroke-width:1.5; stroke-dasharray:5 7; opacity:.75 }
+  .lag{ fill:none; stroke:rgba(232,163,61,.35); stroke-width:1 }
+  .refdot{ fill:var(--ref) }
+  .actdot{ fill:var(--accent) }
+  .errline{ stroke:var(--err); stroke-width:3; stroke-linecap:round }
+  .readout{ display:flex; gap:22px; flex-wrap:wrap; margin-top:16px; font-family:var(--mono);
+    font-size:12px; color:var(--muted) }
+  .readout b{ color:var(--ink); font-weight:600 }
+  .readout .e b{ color:var(--err) }
+
+  table{ border-collapse:collapse; margin-top:22px; font-size:14px; width:100%; max-width:560px }
+  th{ text-align:left; font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--muted); font-weight:500; padding-bottom:8px }
+  th.r, td.r{ text-align:right }
+  td{ padding:7px 0; border-top:1px solid var(--line); font-family:var(--mono); font-size:13px }
+  td.name{ font-family:inherit; font-size:14px; color:var(--ink) }
+  .bar{ height:7px; border-radius:4px; background:var(--accent); transform-origin:0 50%; transform:scaleX(1) }
+  .bar.dim{ background:#7f8b9e }
+  footer{ max-width:1000px; margin:0 auto; padding:12vh 28px 18vh; color:#6f7d90; font-size:12.5px }
+  footer a{ color:var(--muted) }
+  .notice{ position:fixed; inset:0; display:none; place-items:center; text-align:center; padding:40px;
+    background:var(--canvas); z-index:9; color:var(--err); font-family:var(--mono); font-size:13px }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="bloom"></div>
+<div class="notice" id="notice"></div>
+<!-- verification seam: written by the page, read by the headless probe. Hidden, not displayed. -->
+<div id="report" hidden></div>
+
+<main>
+  <section id="hero">
+    <div class="wrap">
+      <h1 id="title">The two-loop structure</h1>
+      <p><strong>Feedforward predicts, feedback corrects.</strong> Every precision motion stage
+        runs both: a model that pre-empts the torque the motion will need, and a controller that
+        mops up whatever the model got wrong.</p>
+      <div class="hint">Scroll — the diagram assembles itself</div>
+    </div>
+  </section>
+
+  <section id="s1">
+    <h2>1 · the loop</h2>
+    <figure>
+      <svg viewBox="0 0 900 300" role="img" aria-label="Parallel feedforward plus feedback block diagram">
+        <!-- feedforward taps the REFERENCE at x=60; the error is formed separately at S1 -->
+        <g id="wires">
+          <path class="wire" d="M28,150 H134" />
+          <path class="wire" d="M166,150 H190" />
+          <path class="wire" d="M290,150 H374" />
+          <path class="wire" d="M406,150 H440" />
+          <path class="wire" d="M550,150 H620" />
+          <path class="wire" d="M600,150 V250 H150 V166" />
+          <path class="wire accent" d="M60,150 V64" />
+          <path class="wire accent" d="M60,64 H190" />
+          <path class="wire accent" d="M290,64 H390" />
+          <path class="wire accent" d="M390,64 V134" />
+        </g>
+        <g id="boxes">
+          <circle class="box" cx="150" cy="150" r="16" />
+          <circle class="box" cx="390" cy="150" r="16" />
+          <rect class="box" x="190" y="36" width="100" height="56" rx="10" />
+          <rect class="box" x="190" y="118" width="100" height="64" rx="10" />
+          <rect class="box" x="440" y="118" width="110" height="64" rx="10" />
+        </g>
+        <g id="heads">
+          <path class="head" d="M134,150 l-10,-5 v10 z" />
+          <path class="head" d="M190,150 l-10,-5 v10 z" />
+          <path class="head" d="M374,150 l-10,-5 v10 z" />
+          <path class="head" d="M440,150 l-10,-5 v10 z" />
+          <path class="head" d="M620,150 l-10,-5 v10 z" />
+          <path class="head" d="M150,166 l-5,10 h10 z" />
+          <path class="head" d="M190,64 l-10,-5 v10 z" />
+          <path class="head" d="M390,134 l-5,-10 h10 z" />
+        </g>
+        <g id="labels">
+          <text x="8" y="155" class="k">r</text>
+          <text x="210" y="70" class="k">C_ff</text>
+          <text x="210" y="156">C_fb</text>
+          <text x="462" y="156">plant</text>
+          <text x="632" y="155" class="k">y</text>
+          <text x="126" y="140">+</text>
+          <text x="132" y="200">−</text>
+          <text x="364" y="140">+</text>
+          <text x="400" y="124">+</text>
+        </g>
+      </svg>
+    </figure>
+    <div class="wrap">
+      <p>The feedforward branch <code>C_ff</code> taps the reference at the input, <em>before</em> the
+        error junction. It never sees the error — it runs ahead of it, from the reference alone. That is the whole point: <strong>feedback can only correct a
+        mistake that already exists</strong>, and the gains that set how fast it reacts are capped
+        by stability.</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>2 · tracking, with a lag</h2>
+    <figure>
+      <svg viewBox="0 0 900 460" role="img" aria-label="Reference path and lagging actual path">
+        <path id="refPath" class="pathref"
+          d="M600,230 A150,150 0 1,1 300,230 A150,150 0 1,1 600,230" />
+        <line id="errLine" class="errline" x1="0" y1="0" x2="0" y2="0" />
+        <circle id="actDot" class="actdot" cx="450" cy="80" r="8" />
+        <circle id="refDot" class="refdot" cx="450" cy="80" r="7" />
+      </svg>
+      <div class="readout">
+        <span>reference <b id="pRef">0%</b></span>
+        <span>actual <b id="pAct">0%</b></span>
+        <span class="e">lag <b id="pErr">0%</b></span>
+      </div>
+      <div class="readout"><span id="pxErr">—</span></div>
+    </figure>
+    <div class="wrap">
+      <p>The amber tip chases the teal one through a <strong>first-order lag</strong> —
+        <code>1 − exp(−dt/τ)</code>, the same first-order lag my simulated plant uses. Scroll faster and the lag
+        grows; stop, and it catches up. That is why a good feedforward model matters more at speed.</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>3 · what it buys</h2>
+    <div class="wrap">
+      <p>From a simulation I wrote: a single-axis servo model with friction and presliding
+        hysteresis, 4 s at 1 kHz. Not a physical rig. Same feedback gains throughout — only the
+        feedforward model changes:</p>
+    </div>
+    <table>
+      <thead><tr><th>controller</th><th class="r">RMS error</th><th style="width:40%"></th></tr></thead>
+      <tbody>
+        <tr><td class="name">feedback only</td><td class="r">6.203 mrad</td>
+          <td><div class="bar dim" style="width:100%"></div></td></tr>
+        <tr><td class="name">model FF (viscous only)</td><td class="r">6.160 mrad</td>
+          <td><div class="bar dim" style="width:99.3%"></div></td></tr>
+        <tr><td class="name">learned FF</td><td class="r">1.131 mrad</td>
+          <td><div class="bar" style="width:18.2%"></div></td></tr>
+      </tbody>
+    </table>
+    <div class="wrap">
+      <p>The hand-derived model is blind to dry friction and presliding hysteresis, so it barely
+        moves the number. A network trained on the friction data closes <strong>5.5×</strong> of
+        it. The residual is then what it should be: only the feedback loop.</p>
+      <p class="hint">These are RMS values from my own simulation, not a measurement of hardware.</p>
+    </div>
+  </section>
+
+  <footer>
+    Scroll-driven story: <code>ScrollTrigger</code> (scrub) · <code>DrawSVGPlugin</code> ·
+    <code>MotionPathPlugin</code> · <code>SplitText</code> · <code>Lenis</code>.
+    GSAP 3.15.0 + Lenis 1.3.26, loaded from <code>../../vendor/</code> — no build step, no CDN.
+    The section-3 numbers come from a simulation I wrote, not from a bench.
+    Motion is disabled under <code>prefers-reduced-motion</code>: everything lands in its final state.
+  </footer>
+</main>
+
+<script>
+/* ------------------------------------------------------------------ bootstrap
+   Fail loudly rather than silently rendering a dead page. */
+if (typeof gsap === 'undefined') {
+  const n = document.getElementById('notice')
+  n.style.display = 'grid'
+  n.textContent = '../../vendor/gsap/*.min.js did not load - open this file from inside a full clone of the repo.'
+} else {
+  gsap.registerPlugin(ScrollTrigger, SplitText, DrawSVGPlugin, MotionPathPlugin)
+
+  /* Lenis + ScrollTrigger must share one clock, or triggers fire against a stale position.
+     autoRaf: true means Lenis owns the rAF loop - so do NOT also add gsap.ticker.add. */
+  const lenis = new Lenis({ autoRaf: true, anchors: true })
+  lenis.on('scroll', ScrollTrigger.update)
+  gsap.ticker.lagSmoothing(0)
+  /* Lenis owns the scroll: window.scrollTo() gets overridden on its next frame. Anything that
+     needs to jump the page (a nav, a deep link, a headless check) must go through Lenis. */
+  window.__lenis = lenis
+
+  gsap.to('#progress', { scaleX: 1, ease: 'none', scrollTrigger: { start: 0, end: 'max', scrub: 0.3 } })
+
+  /* ---------------------------------------------------------- the lag model
+     Block scope, NOT inside the matchMedia callback: the frame loop has to reach both the
+     filter and the painter, or the readouts freeze after the initial paint. */
+  const LAG = { p: 0, lagged: 0, tau: 0.22 }          // tau in seconds
+  const REDUCED_LAG = 0.82      // static state when motion is off: lag still legible
+  const pathEl = document.getElementById('refPath')
+  const L = pathEl.getTotalLength()
+  const refDot = document.getElementById('refDot')
+  const actDot = document.getElementById('actDot')
+  const errLine = document.getElementById('errLine')
+  const elP = document.getElementById('pRef'), elA = document.getElementById('pAct')
+  const elE = document.getElementById('pErr'), elPx = document.getElementById('pxErr')
+
+  const advance = (dt) => { LAG.lagged += (LAG.p - LAG.lagged) * (1 - Math.exp(-dt / LAG.tau)) }
+
+  const paint = () => {
+    const r = pathEl.getPointAtLength(LAG.p * L)
+    const a = pathEl.getPointAtLength(LAG.lagged * L)
+    actDot.setAttribute('cx', a.x.toFixed(2)); actDot.setAttribute('cy', a.y.toFixed(2))
+    errLine.setAttribute('x1', r.x.toFixed(2)); errLine.setAttribute('y1', r.y.toFixed(2))
+    errLine.setAttribute('x2', a.x.toFixed(2)); errLine.setAttribute('y2', a.y.toFixed(2))
+    elP.textContent = Math.round(LAG.p * 100) + '%'
+    elA.textContent = Math.round(LAG.lagged * 100) + '%'
+    elE.textContent = Math.round((LAG.p - LAG.lagged) * 100) + '%'
+    elPx.textContent = 'gap ' + Math.hypot(r.x - a.x, r.y - a.y).toFixed(1) + ' px apart'
+  }
+
+  const mm = gsap.matchMedia()
+  mm.add({
+    reduce: '(prefers-reduced-motion: reduce)',
+    ok: '(prefers-reduced-motion: no-preference)',
+  }, (ctx) => {
+    const on = !ctx.conditions.reduce
+
+    if (!on) {
+      /* Reduced motion: no tweens at all. Land every element in its final, meaningful state. */
+      LAG.p = 1
+      LAG.lagged = REDUCED_LAG     // representative mid-lap lag: the gap must still be visible
+      gsap.set(refDot, { motionPath: { path: '#refPath', align: '#refPath', alignOrigin: [.5, .5],
+        start: 0, end: 1 } })
+      paint()
+      return
+    }
+
+    /* scene 1 - the diagram draws itself, scrubbed to scroll */
+    gsap.timeline({ scrollTrigger: { trigger: '#s1', start: 'top 72%', end: 'bottom 62%', scrub: 0.6 } })
+      .from('#wires .wire', { drawSVG: '0%', duration: 0.9, stagger: 0.16 })
+      .from('#boxes .box', { opacity: 0, duration: .3, stagger: .12 }, '-=0.5')
+      .from('#heads .head', { opacity: 0, scale: .2, transformOrigin: 'center', duration: .25, stagger: .08 }, '-=0.6')
+      .from('#labels text', { opacity: 0, duration: .25, stagger: .07 }, '-=0.4')
+
+    /* hero - one motion moment */
+    const split = new SplitText('#title', { type: 'chars,words' })
+    gsap.from(split.chars, { opacity: 0, y: 20, duration: .5, ease: 'power3.out', stagger: .014 })
+
+    /* scene 2 - MotionPath carries the reference; the lag filter places the actual tip.
+       scrub: true so the reference sits exactly where the scroll says: the lag is the model's,
+       not the scrub's. */
+    gsap.timeline({ scrollTrigger: { trigger: '#s2', start: 'top 68%', end: 'bottom 55%', scrub: true,
+      onUpdate: self => { LAG.p = self.progress } } })
+      .fromTo(refDot,
+        { motionPath: { path: '#refPath', align: '#refPath', alignOrigin: [.5, .5], start: 0, end: 0 } },
+        { motionPath: { path: '#refPath', align: '#refPath', alignOrigin: [.5, .5], start: 0, end: 1 },
+          ease: 'none', duration: 1 }, 0)
+
+    /* scene 3 - bars grow by transform, never width */
+    gsap.from('#s3 .bar', { scaleX: 0, duration: 1, ease: 'power2.out', stagger: .12,
+      scrollTrigger: { trigger: '#s3', start: 'top 75%' } })
+    gsap.from('#s3 td, #s3 th', { opacity: 0, y: 10, duration: .4, stagger: .06,
+      scrollTrigger: { trigger: '#s3', start: 'top 75%' } })
+
+    return () => split.revert()
+  })
+
+  /* frame loop: advance the filter AND repaint. Both, every frame. */
+  let last = performance.now()
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const frame = (now) => {
+    // clamp at zero: a negative dt (clock going backwards between frames) makes the exponential
+    // filter run in reverse and the lag drifts the wrong way
+    const dt = Math.max(0, Math.min((now - last) / 1000, 0.05))
+    last = now
+    if (!reduced) advance(dt)      // with motion off the state is static; only repaint the readouts
+    paint()
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+  paint()
+
+  /* Headless seam: virtual time starves rAF, so the same math is callable directly. */
+  window.__step = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) advance(dt); paint(); return LAG.lagged }
+  window.__state = () => ({ p: LAG.p, lagged: LAG.lagged, tau: LAG.tau })
+
+  /* ------------------------------------------------------------------ report
+     Every line here is a claim the page can prove about itself. */
+  const report = () => {
+    const dash = id => {
+      const el = document.getElementById(id).querySelector('path')
+      return (el && el.style.strokeDasharray) || 'none'
+    }
+    const mathPt = pathEl.getPointAtLength(LAG.p * L)
+    const m = /matrix\(([^)]+)\)/.exec(refDot.getAttribute('transform') || '')
+    let delta = 'n/a', dotAt = 'n/a'
+    if (m) {
+      const parts = m[1].split(',').map(Number)                 // GSAP moves it by transform, so the
+      const cx = Number(refDot.getAttribute('cx')) + parts[4]   // centre is cx/cy + translation
+      const cy = Number(refDot.getAttribute('cy')) + parts[5]
+      dotAt = cx.toFixed(1) + ',' + cy.toFixed(1)
+      delta = Math.hypot(cx - mathPt.x, cy - mathPt.y).toFixed(2)
+    }
+    return [
+      'gsap=' + gsap.version,
+      'stCount=' + ScrollTrigger.getAll().length,
+      'splitChars=' + document.querySelectorAll('#title div').length,
+      'drawSVG=' + dash('wires'),
+      'scrollY=' + Math.round(window.scrollY),
+      'p=' + LAG.p.toFixed(4) + ' lagged=' + LAG.lagged.toFixed(4),
+      'motionPathDotAt=' + dotAt + ' mathAt=' + mathPt.x.toFixed(1) + ',' + mathPt.y.toFixed(1),
+      'motionPathVsMath=' + delta + 'px',
+      'errLine=' + Math.hypot(
+        Number(errLine.getAttribute('x1')) - Number(errLine.getAttribute('x2')),
+        Number(errLine.getAttribute('y1')) - Number(errLine.getAttribute('y2'))
+      ).toFixed(2) + 'px',
+      'readoutGap=' + elPx.textContent,
+      'bar=' + (getComputedStyle(document.querySelector('#s3 .bar')).transform || 'none'),
+      'reducedMotion=' + window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+      'lenis=' + (typeof lenis.raf === 'function' ? 'ok' : 'BAD'),
+    ].join(' | ')
+  }
+  window.__report = report
+  setTimeout(() => { document.getElementById('report').textContent = report(); window.__reported = true }, 900)
+}
+</script>
+</body>
+</html>

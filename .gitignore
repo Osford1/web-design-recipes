@@ -1,0 +1,13 @@
+# .gitignore
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
+
+# local scratch
+*.tmp
+_scratch/

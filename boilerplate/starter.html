@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starter — web-design-recipes boilerplate</title>
+<meta name="description" content="An empty page with the five boilerplate rules applied. Single file, no build, no dependencies.">
+<style>
+/* ------------------------------------------------------------------
+   1. Reset. Border-box everywhere, or widths that include padding and
+   borders behave differently from widths that do not.
+   ------------------------------------------------------------------ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ------------------------------------------------------------------
+   2. Token header. One place to change the whole page.
+   Values marked "measured" are counts from docs/teardown.md; the rest
+   are my choices, built on top of those counts.
+   ------------------------------------------------------------------ */
+:root {
+  /* palette — the default here is a neutral documentation set */
+  --bg:        #fbfaf8;
+  --surface:   #efece6;   /* measured — Packabo bone */
+  --ink:       #261b23;   /* measured — Ruby on Rails near-black plum */
+  --muted:     #5a5153;   /* measured — Ruby on Rails body grey */
+  --brand:     #d30001;   /* measured — Ruby on Rails signature red */
+  --line:      rgba(38, 27, 35, .14);
+  --accent:    #b7a78f;   /* measured — Packabo taupe */
+
+  /* type — one body size dominates; display steps sit at or above 2.5x it */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --size-sm:   14px;
+  --size-body: 18px;      /* measured — Ruby on Rails body, 25 uses */
+  --size-h3:   23px;      /* measured — the ~1.3 ratio, rounded to a step */
+  --size-h2:   31px;      /* measured */
+  --size-h1:   47px;      /* measured — the top of the RoR scale */
+  --leading:   1.6;       /* explicit, for mixed CJK and Latin text */
+
+  /* spacing — a strict 4px grid, or 0/4/6/8/12/20/24/32/48/64 */
+  --s-1:  4px;  --s-2:  8px;  --s-3: 12px;  --s-4: 16px;
+  --s-5: 20px;  --s-6: 24px;  --s-8: 32px;  --s-12: 48px;  --s-16: 64px;
+
+  /* radii — 8px reads as precise, 999px as friendly. Pick one register. */
+  --r-sm:   4px;
+  --r-md:   8px;          /* measured — Ruby on Rails' most common radius */
+  --r-pill: 999px;
+
+  /* motion — one duration, one easing, both overridable below */
+  --dur:      .6s;
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* ------------------------------------------------------------------
+   4. An explicit body line-height. The two scripts have different
+   baselines and x-heights; without a stated value the paragraphs drift.
+   ------------------------------------------------------------------ */
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  line-height: var(--leading);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------------
+   3. Flex and grid for every alignment. Nothing positioned by eye.
+   ------------------------------------------------------------------ */
+.wrap { max-width: 72ch; margin-inline: auto; padding: var(--s-8) var(--s-6) var(--s-16); }
+
+.stack     { display: flex; flex-direction: column; gap: var(--s-6); }
+.stack-sm  { display: flex; flex-direction: column; gap: var(--s-2); }
+.row       { display: flex; flex-wrap: wrap; gap: var(--s-4); align-items: center; }
+.swatches  { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s-3); }
+
+h1 { font-size: clamp(32px, 6vw, var(--size-h1)); line-height: 1.1; letter-spacing: -.02em; }
+h2 { font-size: var(--size-h2); line-height: 1.2; }
+h3 { font-size: var(--size-h3); line-height: 1.25; }
+p  { color: var(--muted); max-width: 62ch; }
+code, .mono { font-family: var(--font-mono); font-size: .875em; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--s-5);
+  flex: 1 1 200px;
+}
+.swatch { border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.swatch__chip { height: 64px; }
+.swatch__meta { padding: var(--s-2) var(--s-3); font-family: var(--font-mono); font-size: var(--size-sm); }
+.pill {
+  display: inline-block; padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line); border-radius: var(--r-pill);
+  font-size: var(--size-sm); color: var(--muted);
+}
+hr { border: 0; border-top: 1px solid var(--line); }
+
+/* ------------------------------------------------------------------
+   Scroll reveal — written as the FINISHED state by default, so the
+   content is on the page whether or not the script runs. The script
+   puts the hidden state back only when motion is allowed.
+   ------------------------------------------------------------------ */
+.reveal { opacity: 1; transform: none; }
+html.motion .reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+html.motion .reveal.is-in { opacity: 1; transform: none; }
+
+/* ------------------------------------------------------------------
+   The reduced-motion block. This is the only place motion is granted,
+   and it degrades to the static state above rather than to nothing.
+   ------------------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur: 0.001ms; }
+  html.motion .reveal { opacity: 1; transform: none; }
+  .animated-thing { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="wrap stack">
+
+  <header class="stack-sm">
+    <span class="pill">boilerplate/starter.html</span>
+    <h1>An empty page, five rules deep</h1>
+    <p>Nothing here is design. It is the scaffolding a build starts from: a reset, a token header,
+      flex and grid alignment, an explicit line-height, and one file. The swatches below read their
+      values straight out of <code>:root</code> — change a token and they change with it.</p>
+  </header>
+
+  <hr>
+
+  <section class="stack" aria-labelledby="tokens">
+    <h2 id="tokens">Tokens</h2>
+    <div class="swatches">
+      <div class="swatch"><div class="swatch__chip" style="background: var(--bg)"></div>
+        <div class="swatch__meta">--bg</div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: var(--surface)"></div>
+        <div class="swatch__meta">--surface</div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: var(--ink)"></div>
+        <div class="swatch__meta">--ink</div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: var(--muted)"></div>
+        <div class="swatch__meta">--muted</div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: var(--brand)"></div>
+        <div class="swatch__meta">--brand</div></div>
+      <div class="swatch"><div class="swatch__chip" style="background: var(--accent)"></div>
+        <div class="swatch__meta">--accent</div></div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="layout">
+    <h2 id="layout">Flex and grid</h2>
+    <div class="row">
+      <div class="card"><h3>One</h3><p>Flex row, wrapping, gap from a token. No margins between
+        these cards.</p></div>
+      <div class="card"><h3>Two</h3><p>Same markup, narrower viewport, and they stack without a
+        single media query of arithmetic.</p></div>
+      <div class="card"><h3>Three</h3><p>Alignment comes from the layout mode rather than from
+        numbers chosen by eye.</p></div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="motion">
+    <h2 id="motion">Motion</h2>
+    <div class="reveal card"><h3>Revealed on scroll</h3>
+      <p>This card is visible in the HTML and in CSS with no script and no motion. If JavaScript
+        runs and motion is allowed, the script hides it, then reveals it with an
+        <code>IntersectionObserver</code>. That order is the point: the static state is the final
+        state, so a failed script costs an animation rather than the content.</p></div>
+    <div class="reveal card"><h3>Also revealed</h3>
+      <p>Set the operating system to reduce motion and both cards are here, at full
+        opacity, with no animation attempted.</p></div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var nodes  = document.querySelectorAll('.reveal');
+  if (!nodes.length) return;
+
+  var io = null;
+
+  function showAll() {
+    nodes.forEach(function (n) { n.classList.add('is-in'); });
+  }
+
+  function arm() {
+    if (reduce.matches || !('IntersectionObserver' in window)) {
+      document.documentElement.classList.remove('motion');
+      showAll();
+      return;
+    }
+    document.documentElement.classList.add('motion');
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+      });
+    }, { rootMargin: '0px 0px -10% 0px', threshold: 0.15 });
+    nodes.forEach(function (n) { io.observe(n); });
+  }
+
+  arm();
+  // The preference is live, not read once at load.
+  if (reduce.addEventListener) reduce.addEventListener('change', function () {
+    if (io) { nodes.forEach(function (n) { io.unobserve(n); }); io = null; }
+    arm();
+  });
+})();
+</script>
+</body>
+</html>

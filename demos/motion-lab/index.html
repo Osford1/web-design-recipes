@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOTION.LAB — Design Teardown Demo</title>
+<style>
+  /* ============================================================
+     TOKEN HEADER — the alignment-discipline boilerplate
+     (fixes the drift issues: border-box, tokens, flex-only)
+     ============================================================ */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Palette: Earth Eclipsed "sci-fi terminal" (measured tokens) */
+    --color-bkg: #000000;
+    --color-text: #ffffff;
+    --color-accent: #00ff00;
+    --color-line: rgba(255, 255, 255, 0.5);
+    --color-hover: #787878;
+    --color-outline: #707070;
+    --subcolor: #a0a0a0;
+    --amber: #ffc600;
+
+    /* Type scale (RoR discipline: few sizes, clear ratio) */
+    --fs-body: 18px;
+    --fs-small: 13px;
+    --fs-h2: 32px;
+    --fs-display: 60px;
+
+    /* Spacing: strict 4px grid */
+    --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px;
+    --sp-6: 24px; --sp-8: 32px; --sp-12: 48px; --sp-16: 64px;
+
+    --radius: 8px;
+    --max-w: 960px;
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --dur: 1.2s;
+  }
+
+  /* Day-mode tokens (Pencilvania day/night duo idea, via Easter egg) */
+  body.day {
+    --color-bkg: #efece6;      /* Packabo bone */
+    --color-text: #261b23;     /* RoR ink plum */
+    --color-accent: #d30001;   /* RoR signature red */
+    --color-line: rgba(38, 27, 35, 0.4);
+    --color-hover: #8f8f8f;
+    --color-outline: #b7a78f;
+    --subcolor: #5a5153;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--color-bkg);
+    color: var(--color-text);
+    font-family: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
+    font-size: var(--fs-body);
+    line-height: 1.6;           /* explicit line-height: CJK/Latin alignment fix */
+    transition: background 0.8s var(--ease-out), color 0.8s var(--ease-out);
+    overflow-x: hidden;
+  }
+
+  /* ============ CURSOR LERP (DD.NYC recipe) ============ */
+  .cursor-dot, .cursor-ring {
+    position: fixed; top: 0; left: 0;
+    pointer-events: none; z-index: 9999;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .cursor-dot { width: 6px; height: 6px; background: var(--color-accent); }
+  .cursor-ring {
+    width: 36px; height: 36px;
+    border: 1px solid var(--color-line);
+    transition: width 0.3s, height 0.3s, border-color 0.3s;
+  }
+  .cursor-ring.hovering { width: 56px; height: 56px; border-color: var(--color-accent); }
+  @media (hover: none) { .cursor-dot, .cursor-ring { display: none; } }
+
+  /* ============ LAYOUT: flex/grid only, no magic margins ============ */
+  .wrap {
+    max-width: var(--max-w);
+    margin-inline: auto;
+    padding-inline: var(--sp-6);
+  }
+  section {
+    min-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--sp-6);
+    padding-block: var(--sp-16);
+    border-bottom: 1px solid var(--color-line);
+  }
+  section:last-of-type { border-bottom: none; }
+
+  .label {
+    font-size: var(--fs-small);
+    color: var(--subcolor);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+  }
+  .label::before {
+    content: "";
+    width: 32px; height: 1px;
+    background: var(--color-accent);
+    flex-shrink: 0;
+  }
+
+  h1 {
+    font-size: var(--fs-display);
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  h2 { font-size: var(--fs-h2); line-height: 1.2; font-weight: 600; }
+  .accent { color: var(--color-accent); }
+  .dim { color: var(--subcolor); max-width: 56ch; }
+
+  /* ============ SCROLL REVEAL (AOS/GSAP pattern, zero-JS-lib) ============ */
+  .reveal {
+    opacity: 0;
+    transform: translateY(32px);
+    transition: opacity var(--dur) var(--ease-out),
+                transform var(--dur) var(--ease-out);
+  }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+  .reveal[data-delay="1"] { transition-delay: 0.12s; }
+  .reveal[data-delay="2"] { transition-delay: 0.24s; }
+
+  /* ============================================================
+     SINGLE-VAR STATE MACHINE (Earth Eclipsed recipe)
+     One CSS var drives the whole component; state classes flip it.
+     ============================================================ */
+  .planet-stage {
+    --planet-size: 30vh;
+    --planet-glow: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-12);
+    flex-wrap: wrap;
+  }
+  .planet {
+    width: var(--planet-size);
+    height: var(--planet-size);
+    border-radius: 50%;
+    flex-shrink: 0;
+    background:
+      radial-gradient(circle at 35% 35%,
+        color-mix(in srgb, var(--color-accent) 60%, transparent),
+        transparent 60%),
+      radial-gradient(circle at center, var(--color-bkg) 55%, var(--color-accent) 130%);
+    border: 1px solid var(--color-outline);
+    box-shadow: 0 0 calc(var(--planet-glow) * 60px)
+                color-mix(in srgb, var(--color-accent) 50%, transparent);
+    transition: width 2s var(--ease-out), height 2s var(--ease-out),
+                box-shadow 2s var(--ease-out);
+    cursor: pointer;
+  }
+  .planet-stage[data-state="idle"]     { --planet-size: 22vh; --planet-glow: 0.2; }
+  .planet-stage[data-state="tracking"] { --planet-size: 34vh; --planet-glow: 0.6; }
+  .planet-stage[data-state="locked"]   { --planet-size: 44vh; --planet-glow: 1; }
+
+  .state-buttons { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+
+  button {
+    font: inherit;
+    font-size: var(--fs-small);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-text);
+    background: transparent;
+    border: 1px solid var(--color-outline);
+    border-radius: 999px;               /* Guía Cardíaca friendly pills */
+    padding: var(--sp-3) var(--sp-6);
+    cursor: pointer;
+    transition: border-color 0.3s, color 0.3s, background 0.3s;
+  }
+  button:hover, button.active {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+  button.active { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
+
+  /* ============ CARD GRID (Guía Cardíaca journey cards) ============ */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--sp-4);
+  }
+  .card {
+    border: 1px solid var(--color-outline);
+    border-radius: var(--radius);
+    padding: var(--sp-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    transition: border-color 0.4s, transform 0.4s var(--ease-out);
+  }
+  .card:hover {
+    border-color: var(--color-accent);
+    transform: translateY(-4px);
+  }
+  .card .num { color: var(--color-accent); font-size: var(--fs-small); }
+  .card h3 { font-size: 21px; font-weight: 600; }
+  .card p { font-size: 15px; color: var(--subcolor); line-height: 1.6; }
+
+  /* ============ EASTER EGG (DD.NYC recipe: exactly one) ============ */
+  .egg {
+    position: fixed;
+    bottom: var(--sp-6); right: var(--sp-6);
+    z-index: 100;
+    font-size: 20px;
+    width: 52px; height: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    padding: 0;
+  }
+  .egg span { transform: translateY(-1px); } /* optical centering */
+
+  footer {
+    padding-block: var(--sp-8);
+    font-size: var(--fs-small);
+    color: var(--subcolor);
+    display: flex;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    flex-wrap: wrap;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 0.01ms !important; }
+    .cursor-dot, .cursor-ring { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="cursor-dot" id="cdot"></div>
+<div class="cursor-ring" id="cring"></div>
+
+<div class="wrap">
+
+  <!-- HERO -->
+  <section>
+    <p class="label reveal">Design Teardown Demo</p>
+    <h1 class="reveal" data-delay="1">MOTION<span class="accent">.</span>LAB</h1>
+    <p class="dim reveal" data-delay="2">
+      Four recipes from the teardown, working in one page:
+      the token header and a single-variable state machine (Earth Eclipsed),
+      a cursor lerp (DD.NYC, Packabo), scroll reveals (Gu&iacute;a Card&iacute;aca),
+      and one Easter egg (DD.NYC). Scroll down.
+    </p>
+  </section>
+
+  <!-- SINGLE-VAR STATE MACHINE -->
+  <section>
+    <p class="label reveal">01 — Single-Var State Machine</p>
+    <h2 class="reveal" data-delay="1">One variable drives <span class="accent">everything</span>.</h2>
+    <div class="planet-stage reveal" data-delay="2" id="stage" data-state="tracking">
+      <div class="planet" title="Click me too"></div>
+      <div style="display:flex; flex-direction:column; gap: var(--sp-4);">
+        <p class="dim">
+          The orb's size and glow both come from <code>--planet-size</code> /
+          <code>--planet-glow</code>. State classes flip the vars; a 2s
+          transition does the rest. No keyframes, no per-property JS.
+        </p>
+        <div class="state-buttons">
+          <button data-state="idle">Idle</button>
+          <button data-state="tracking" class="active">Tracking</button>
+          <button data-state="locked">Locked</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- JOURNEY CARDS -->
+  <section>
+    <p class="label reveal">02 — Sequence as Story</p>
+    <h2 class="reveal" data-delay="1">Guía Cardíaca's card pattern, <span class="accent">robotics-flavored</span>.</h2>
+    <div class="cards">
+      <div class="card reveal"><span class="num">STAGE 01</span><h3>Sense</h3><p>State sampled at 1 kHz in simulation. Everything downstream depends on that measurement.</p></div>
+      <div class="card reveal" data-delay="1"><span class="num">STAGE 02</span><h3>Model</h3><p>A learned model picks up the friction a hand-derived model misses.</p></div>
+      <div class="card reveal" data-delay="2"><span class="num">STAGE 03</span><h3>Move</h3><p>Closed-loop tracking on a simulated single-axis stage. The error is what is left over.</p></div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <span>Built from measured tokens — see docs/teardown.md</span>
+    <span>psst… the heart in the corner. Don't press it.</span>
+  </footer>
+
+</div>
+
+<!-- THE one Easter egg -->
+<button class="egg" id="egg" title="Don't press this heart"><span>♡</span></button>
+
+<script>
+  /* ============ CURSOR LERP (DD.NYC: pos += (mouse - pos) * 0.08) ============ */
+  const dot = document.getElementById('cdot');
+  const ring = document.getElementById('cring');
+  let mx = innerWidth / 2, my = innerHeight / 2, rx = mx, ry = my;
+  addEventListener('mousemove', e => { mx = e.clientX; my = e.clientY; });
+  (function lerp() {
+    rx += (mx - rx) * 0.12;
+    ry += (my - ry) * 0.12;
+    dot.style.transform  = `translate(${mx - 3}px, ${my - 3}px)`;
+    ring.style.transform = `translate(${rx - 18}px, ${ry - 18}px)`;
+    requestAnimationFrame(lerp);
+  })();
+  document.querySelectorAll('button, .planet, .card').forEach(el => {
+    el.addEventListener('mouseenter', () => ring.classList.add('hovering'));
+    el.addEventListener('mouseleave', () => ring.classList.remove('hovering'));
+  });
+
+  /* ============ SCROLL REVEAL (IntersectionObserver, no library) ============ */
+  const io = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) {
+      e.target.classList.add('visible');
+      io.unobserve(e.target);
+    }
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  /* ============ STATE MACHINE ============ */
+  const stage = document.getElementById('stage');
+  const btns = document.querySelectorAll('.state-buttons button');
+  function setState(s) {
+    stage.dataset.state = s;
+    btns.forEach(b => b.classList.toggle('active', b.dataset.state === s));
+  }
+  btns.forEach(b => b.addEventListener('click', () => setState(b.dataset.state)));
+  // clicking the orb cycles states — a small delight of its own
+  const order = ['idle', 'tracking', 'locked'];
+  stage.querySelector('.planet').addEventListener('click', () => {
+    setState(order[(order.indexOf(stage.dataset.state) + 1) % 3]);
+  });
+
+  /* ============ EASTER EGG: hidden day mode (exactly one per site) ============ */
+  document.getElementById('egg').addEventListener('click', () => {
+    const on = document.body.classList.toggle('day');
+    document.querySelector('#egg span').textContent = on ? '♥' : '♡';
+  });
+</script>
+</body>
+</html>

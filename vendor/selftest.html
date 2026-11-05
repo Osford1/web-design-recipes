@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vendored GSAP + Lenis self-test</title>
+<style>body{background:#111;color:#eee;font:14px monospace} svg{display:block}</style>
+<!-- Local files, in the order a single-file page must load them: core first, then plugins,
+     then registerPlugin() before any animation code runs. -->
+<script src="gsap/gsap.min.js"></script>
+<script src="gsap/ScrollTrigger.min.js"></script>
+<script src="gsap/SplitText.min.js"></script>
+<script src="gsap/DrawSVGPlugin.min.js"></script>
+<script src="gsap/MotionPathPlugin.min.js"></script>
+<script src="gsap/CustomEase.min.js"></script>
+<script src="lenis/lenis.min.js"></script>
+<link rel="stylesheet" href="lenis/lenis.css">
+</head>
+<body>
+<h1 id="head">Feed forward beats feedback</h1>
+<svg width="200" height="120" viewBox="0 0 200 120">
+  <path id="track" d="M10,100 C60,10 140,10 190,100" fill="none" stroke="#e8a33d" stroke-width="2"/>
+  <circle id="dot" cx="10" cy="100" r="6" fill="#5fd3c4"/>
+</svg>
+<div id="report">running…</div>
+<script>
+const out = []
+const say = (k, v) => { out.push(k + '=' + v); document.getElementById('report').textContent = out.join(' ; ') }
+
+// 1. core present, and plugins actually resolvable (registerPlugin is what makes them count)
+say('gsapVersion', typeof gsap === 'undefined' ? 'MISSING' : gsap.version)
+try {
+  gsap.registerPlugin(ScrollTrigger, SplitText, DrawSVGPlugin, MotionPathPlugin, CustomEase)
+  const g = gsap.core.globals()
+  say('registered', ['ScrollTrigger', 'SplitText', 'DrawSVGPlugin', 'MotionPathPlugin', 'CustomEase']
+    .map(n => n + ':' + (g[n] ? 'ok' : 'MISSING')).join(','))
+} catch (e) { say('registerErr', e.message) }
+
+// 2. SplitText must actually split, and revert cleanly
+try {
+  const st = new SplitText('#head', { type: 'chars,words' })
+  say('splitChars', st.chars.length)
+  st.revert()
+  say('splitReverted', document.querySelectorAll('#head > div').length === 0 ? 'yes' : 'no')
+} catch (e) { say('splitErr', e.message) }
+
+// 3. DrawSVG must change the stroke dash values
+try {
+  gsap.set('#track', { drawSVG: '0% 50%' })
+  say('drawSVGdash', document.getElementById('track').style.strokeDasharray || 'unset')
+} catch (e) { say('drawErr', e.message) }
+
+// 4. MotionPath must write a transform onto the target
+try {
+  gsap.set('#dot', { motionPath: { path: '#track', start: 0, end: 1, align: '#track', alignOrigin: [0.5, 0.5] }, motionPathAutoRotate: false })
+  const t = document.getElementById('dot').getAttribute('transform') || document.getElementById('dot').style.transform
+  say('motionPathTransform', t ? t.slice(0, 40) : 'NONE')
+} catch (e) { say('motionErr', e.message) }
+
+// 5. a paused timeline must be scrubbable (the pattern the toolkit doc recommends)
+try {
+  const tl = gsap.timeline({ paused: true })
+  tl.to('#dot', { x: 50, duration: 1, ease: 'none' })
+  tl.progress(0.5)
+  say('timelineMidX', Math.round(gsap.getProperty('#dot', 'x')))
+  tl.kill()
+} catch (e) { say('tlErr', e.message) }
+
+// 6. Lenis constructs and exposes its state (reduced-motion is honoured by default)
+try {
+  const lenis = new Lenis({ autoRaf: true })
+  say('lenisInstance', typeof lenis.raf === 'function' ? 'ok' : 'BAD')
+  say('lenisReducedMotion', String(lenis.prefersReducedMotion))
+  lenis.destroy()
+} catch (e) { say('lenisErr', e.message) }
+
+say('done', '1')
+</script>
+</body>
+</html>
